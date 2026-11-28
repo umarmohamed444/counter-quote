@@ -154,6 +154,10 @@ th { font-weight: 600; background: #eef1f4; }
 .cutout-remove:hover { color: #d22; }
 
 .cutout-editor { margin-top: 8px; }
+.cutout-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.button-secondary { background: #fff; color: #1d5fa8; border: 1px solid #1d5fa8; }
+.button-secondary:hover { background: #eef4fb; }
+.cutout-footprint { font-size: 12px; font-variant-numeric: tabular-nums; }
 .cutout-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .cutout-field { display: grid; gap: 2px; }
 .cutout-field label { font-size: 12px; font-weight: 500; }

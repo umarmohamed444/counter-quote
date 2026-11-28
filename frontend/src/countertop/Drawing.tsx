@@ -10,7 +10,7 @@ import {
   placeDimension,
   projectPoint,
 } from './geometry';
-import type { Cutout, CutoutValidation } from './cutouts';
+import { type Cutout, type CutoutValidation, cutoutFootprint } from './cutouts';
 
 interface Props {
   shape: ShapeType;
@@ -145,12 +145,14 @@ export function Drawing({
 
         {/* Cutout openings */}
         {cutouts.map((cutout) => {
+          const fp = cutoutFootprint(cutout);
           const topLeft = project({ x: cutout.x, y: cutout.y });
-          const bottomRight = project({ x: cutout.x + cutout.width, y: cutout.y + cutout.depth });
+          const bottomRight = project({ x: cutout.x + fp.width, y: cutout.y + fp.depth });
           const w = bottomRight.x - topLeft.x;
           const h = bottomRight.y - topLeft.y;
           const isSelected = cutout.id === selectedCutoutId;
           const isInvalid = !!cutoutErrors[cutout.id];
+          const isRotated = cutout.rotation === 90;
 
           return (
             <g
@@ -162,14 +164,22 @@ export function Drawing({
               onPointerCancel={handleCutoutPointerUp}
               style={{ cursor: onMoveCutout ? 'grab' : 'pointer', touchAction: 'none' }}
             >
-              <title>{`${cutout.type === 'sink' ? 'Sink' : 'Hob'} cutout: ${formatNumber(cutout.width)} × ${formatNumber(cutout.depth)} in at (${formatNumber(cutout.x)}, ${formatNumber(cutout.y)})`}</title>
+              <title>{`${cutout.type === 'sink' ? 'Sink' : 'Hob'} cutout: ${formatNumber(cutout.width)} × ${formatNumber(cutout.depth)} in${isRotated ? ' (rotated 90°)' : ''} at (${formatNumber(cutout.x)}, ${formatNumber(cutout.y)})`}</title>
               {/* Cut boundary */}
               <rect
                 x={topLeft.x} y={topLeft.y} width={w} height={h}
                 className={`cutout-opening ${isInvalid ? 'cutout-invalid' : ''}`}
               />
-              {/* Appliance illustration */}
-              {cutout.type === 'sink' ? (
+              {/* Appliance illustration rotated together with the opening */}
+              {isRotated ? (
+                <g transform={`translate(${topLeft.x + w}, ${topLeft.y}) rotate(90)`}>
+                  {cutout.type === 'sink' ? (
+                    <SinkIllustration x={0} y={0} w={h} h={w} />
+                  ) : (
+                    <HobIllustration x={0} y={0} w={h} h={w} />
+                  )}
+                </g>
+              ) : cutout.type === 'sink' ? (
                 <SinkIllustration x={topLeft.x} y={topLeft.y} w={w} h={h} />
               ) : (
                 <HobIllustration x={topLeft.x} y={topLeft.y} w={w} h={h} />

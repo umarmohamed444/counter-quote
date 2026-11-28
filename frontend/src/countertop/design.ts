@@ -50,7 +50,15 @@ export function designToJobFields(design: Design): StoredDesign {
     ),
     edgeProfile: design.edgeProfile,
     cutoutsJson: JSON.stringify(
-      design.cutouts.map(({ id, type, width, depth, x, y }) => ({ id, type, width, depth, x, y })),
+      design.cutouts.map(({ id, type, width, depth, x, y, rotation }) => ({
+        id,
+        type,
+        width,
+        depth,
+        x,
+        y,
+        rotation: rotation === 90 ? 90 : 0,
+      })),
     ),
     treatedOutsideCorners: design.treatedOutsideCorners,
   };
@@ -104,6 +112,7 @@ export function designFromJob(job: StoredDesign): Design {
           depth: c.depth as number,
           x: c.x as number,
           y: c.y as number,
+          rotation: c.rotation === 90 ? 90 : 0,
         });
       }
     }

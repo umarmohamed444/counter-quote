@@ -8,8 +8,10 @@ import {
   type Cutout,
   type CutoutType,
   CUTOUT_DEFAULTS,
+  cutoutFootprint,
   generateCutoutId,
-  findValidPosition,
+  findValidPlacement,
+  rotateCutout,
   validateAllCutouts,
   validateCutout,
 } from '../countertop/cutouts';
@@ -97,14 +99,14 @@ function CountertopEditor({ job }: { job: Job }) {
   const draftValid = valid && !hasCutoutErrors && cornersValid;
   const quote = draftValid
     ? calculateQuote({
-        material,
-        grossAreaSqIn: geometry.area,
-        finishedLengthIn: finishedIn,
-        edgeProfile,
-        sinkCount,
-        hobCount,
-        treatedOutsideCorners: cornersResult.value!,
-      })
+      material,
+      grossAreaSqIn: geometry.area,
+      finishedLengthIn: finishedIn,
+      edgeProfile,
+      sinkCount,
+      hobCount,
+      treatedOutsideCorners: cornersResult.value!,
+    })
     : null;
 
   // Compared as text, so "changed" means "would save something different".
@@ -112,16 +114,16 @@ function CountertopEditor({ job }: { job: Job }) {
   const currentFields =
     dimensions && cornersValid
       ? {
-          material,
-          ...designToJobFields({
-            shape,
-            dimensions,
-            edges,
-            edgeProfile,
-            cutouts,
-            treatedOutsideCorners: cornersResult.value!,
-          }),
-        }
+        material,
+        ...designToJobFields({
+          shape,
+          dimensions,
+          edges,
+          edgeProfile,
+          cutouts,
+          treatedOutsideCorners: cornersResult.value!,
+        }),
+      }
       : null;
   const dirty = !currentFields || JSON.stringify(currentFields) !== JSON.stringify(savedFields);
 
@@ -179,8 +181,8 @@ function CountertopEditor({ job }: { job: Job }) {
 
   const addCutout = (type: CutoutType) => {
     const defaults = CUTOUT_DEFAULTS[type];
-    const position = findValidPosition(type, defaults.width, defaults.depth, geometry.outline, cutouts);
-    if (!position) {
+    const placement = findValidPlacement(type, defaults.width, defaults.depth, geometry.outline, cutouts);
+    if (!placement) {
       setCutoutError(
         `Cannot place a ${defaults.width} × ${defaults.depth} in ${type} cutout — there's not enough room on the countertop. Try a smaller size or remove another cutout first.`,
       );
@@ -191,11 +193,26 @@ function CountertopEditor({ job }: { job: Job }) {
       type,
       width: defaults.width,
       depth: defaults.depth,
-      ...position,
+      x: placement.x,
+      y: placement.y,
+      rotation: placement.rotation,
     };
     setCutouts((prev) => [...prev, newCutout]);
     setSelectedCutoutId(newCutout.id);
     setCutoutError(null);
+  };
+
+  const rotateCutoutById = (id: string) => {
+    setCutouts((prev) => {
+      const updated = prev.map((c) => (c.id === id ? rotateCutout(c) : c));
+      const target = updated.find((c) => c.id === id);
+      if (target) {
+        const others = updated.filter((c) => c.id !== id);
+        const result = validateCutout(target, geometry.outline, others);
+        setCutoutError(result.valid ? null : result.message);
+      }
+      return updated;
+    });
   };
 
   const removeCutout = (id: string) => {
@@ -244,11 +261,11 @@ function CountertopEditor({ job }: { job: Job }) {
 
   const status = save.isPending ? 'Saving…'
     : !valid ? 'Fix the marked measurements to save.'
-    : hasCutoutErrors ? 'Fix cutout issues to save.'
-    : !cornersValid ? 'Fix treated outside corners to save.'
-    : dirty ? 'Unsaved changes'
-    : save.isSuccess ? 'Saved'
-    : '';
+      : hasCutoutErrors ? 'Fix cutout issues to save.'
+        : !cornersValid ? 'Fix treated outside corners to save.'
+          : dirty ? 'Unsaved changes'
+            : save.isSuccess ? 'Saved'
+              : '';
 
   return (
     <form className="editor-form" onSubmit={handleSubmit} noValidate>
@@ -487,6 +504,7 @@ function CountertopEditor({ job }: { job: Job }) {
                       </span>
                       <span className="cutout-summary muted">
                         {formatNumber(cutout.width)} × {formatNumber(cutout.depth)} in
+                        {cutout.rotation === 90 ? ' · 90°' : ''}
                       </span>
                       <button
                         type="button"
@@ -502,6 +520,7 @@ function CountertopEditor({ job }: { job: Job }) {
                       <CutoutEditor
                         cutout={cutout}
                         onUpdate={(changes) => updateCutout(cutout.id, changes)}
+                        onRotate={() => rotateCutoutById(cutout.id)}
                       />
                     )}
                   </li>
@@ -518,10 +537,13 @@ function CountertopEditor({ job }: { job: Job }) {
 function CutoutEditor({
   cutout,
   onUpdate,
+  onRotate,
 }: {
   cutout: Cutout;
   onUpdate: (changes: Partial<Omit<Cutout, 'id' | 'type'>>) => void;
+  onRotate: () => void;
 }) {
+  const fp = cutoutFootprint(cutout);
   const changeNumber = (key: 'width' | 'depth' | 'x' | 'y', text: string) => {
     const value = Number(text);
     if (Number.isFinite(value) && value >= 0) {
@@ -531,6 +553,14 @@ function CutoutEditor({
 
   return (
     <div className="cutout-editor">
+      <div className="cutout-toolbar">
+        <button type="button" className="button button-sm button-secondary" onClick={onRotate}>
+          Rotate 90°
+        </button>
+        <span className="muted cutout-footprint">
+          Plan footprint: {formatNumber(fp.width)} × {formatNumber(fp.depth)} in ({cutout.rotation}°)
+        </span>
+      </div>
       <div className="cutout-fields">
         <div className="cutout-field">
           <label htmlFor={`cutout-${cutout.id}-width`}>Opening width</label>

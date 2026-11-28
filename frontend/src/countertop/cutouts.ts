@@ -6,18 +6,49 @@ import type { Point } from './geometry';
 // ---- Types -------------------------------------------------------------------
 
 export type CutoutType = 'sink' | 'hob';
+export type CutoutRotation = 0 | 90;
 
 export interface Cutout {
   id: string;
   type: CutoutType;
-  /** Opening width in inches. */
+  /** Entered opening width in inches (at 0° orientation). */
   width: number;
-  /** Opening depth in inches. */
+  /** Entered opening depth in inches (at 0° orientation). */
   depth: number;
-  /** Horizontal offset from countertop left bound to opening left edge, inches. */
+  /** Horizontal offset from countertop left bound to oriented opening left edge, inches. */
   x: number;
-  /** Vertical offset from countertop top bound to opening top edge, inches. */
+  /** Vertical offset from countertop top bound to oriented opening top edge, inches. */
   y: number;
+  /** Quarter-turn orientation in degrees (0 or 90). */
+  rotation: CutoutRotation;
+}
+
+/** Oriented footprint of a cutout on the plan, in inches. */
+export function cutoutFootprint(cutout: Pick<Cutout, 'width' | 'depth' | 'rotation'>): {
+  width: number;
+  depth: number;
+} {
+  return cutout.rotation === 90
+    ? { width: cutout.depth, depth: cutout.width }
+    : { width: cutout.width, depth: cutout.depth };
+}
+
+/**
+ * Rotate a cutout by 90° (toggling 0° <-> 90°) around its center.
+ * Keeps entered width and depth unchanged and recalculates left/top offsets.
+ */
+export function rotateCutout(cutout: Cutout): Cutout {
+  const oldFp = cutoutFootprint(cutout);
+  const cx = cutout.x + oldFp.width / 2;
+  const cy = cutout.y + oldFp.depth / 2;
+  const nextRotation: CutoutRotation = cutout.rotation === 90 ? 0 : 90;
+  const newFp = cutoutFootprint({ width: cutout.width, depth: cutout.depth, rotation: nextRotation });
+  return {
+    ...cutout,
+    rotation: nextRotation,
+    x: cx - newFp.width / 2,
+    y: cy - newFp.depth / 2,
+  };
 }
 
 export const CUTOUT_DEFAULTS: Record<CutoutType, { width: number; depth: number }> = {
@@ -182,20 +213,23 @@ export function validateCutout(
     return { valid: false, message: 'Opening width and depth must be greater than 0.' };
   }
 
-  // Check containment within the countertop
-  if (!rectInPolygon(cutout.x, cutout.y, cutout.width, cutout.depth, outline)) {
+  const fp = cutoutFootprint(cutout);
+
+  // Check containment within the countertop using the oriented footprint
+  if (!rectInPolygon(cutout.x, cutout.y, fp.width, fp.depth, outline)) {
     return {
       valid: false,
       message: 'This opening extends beyond the countertop surface or crosses an empty region of the shape.',
     };
   }
 
-  // Check overlap with other cutouts
+  // Check overlap with other cutouts using each cutout's oriented footprint
   for (const other of otherCutouts) {
     if (other.id === cutout.id) continue;
+    const otherFp = cutoutFootprint(other);
     if (rectsOverlap(
-      cutout.x, cutout.y, cutout.width, cutout.depth,
-      other.x, other.y, other.width, other.depth,
+      cutout.x, cutout.y, fp.width, fp.depth,
+      other.x, other.y, otherFp.width, otherFp.depth,
     )) {
       const otherLabel = other.type === 'sink' ? 'sink' : 'hob';
       return {
@@ -230,7 +264,7 @@ export function validateAllCutouts(
 // ---- Placement ---------------------------------------------------------------
 
 /**
- * Find a valid position for a new cutout on the countertop.
+ * Find a valid position for a new cutout on the countertop at a specific orientation.
  * Tries several candidate positions and returns the first valid one, or null.
  */
 export function findValidPosition(
@@ -239,7 +273,9 @@ export function findValidPosition(
   depth: number,
   outline: Point[],
   existingCutouts: Cutout[],
+  rotation: CutoutRotation = 0,
 ): { x: number; y: number } | null {
+  const fp = cutoutFootprint({ width, depth, rotation });
   // Get bounding box of outline
   const xs = outline.map((p) => p.x);
   const ys = outline.map((p) => p.y);
@@ -253,15 +289,15 @@ export function findValidPosition(
 
   // Center of bounding box
   candidates.push({
-    x: minX + (maxX - minX - width) / 2,
-    y: minY + (maxY - minY - depth) / 2,
+    x: minX + (maxX - minX - fp.width) / 2,
+    y: minY + (maxY - minY - fp.depth) / 2,
   });
 
   // Try positions with margin from edges, scanning in a grid
   const stepX = Math.max(1, Math.floor((maxX - minX) / 10));
   const stepY = Math.max(1, Math.floor((maxY - minY) / 10));
-  for (let y = minY + 2; y + depth <= maxY - 2; y += stepY) {
-    for (let x = minX + 2; x + width <= maxX - 2; x += stepX) {
+  for (let y = minY + 2; y + fp.depth <= maxY - 2; y += stepY) {
+    for (let x = minX + 2; x + fp.width <= maxX - 2; x += stepX) {
       candidates.push({ x, y });
     }
   }
@@ -269,17 +305,37 @@ export function findValidPosition(
   // Also try near corners with small offsets
   const margin = 3;
   candidates.push({ x: minX + margin, y: minY + margin });
-  candidates.push({ x: maxX - width - margin, y: minY + margin });
-  candidates.push({ x: minX + margin, y: maxY - depth - margin });
-  candidates.push({ x: maxX - width - margin, y: maxY - depth - margin });
+  candidates.push({ x: maxX - fp.width - margin, y: minY + margin });
+  candidates.push({ x: minX + margin, y: maxY - fp.depth - margin });
+  candidates.push({ x: maxX - fp.width - margin, y: maxY - fp.depth - margin });
 
-  const dummyCutout: Cutout = { id: '__placement__', type, width, depth, x: 0, y: 0 };
+  const dummyCutout: Cutout = { id: '__placement__', type, width, depth, x: 0, y: 0, rotation };
   for (const pos of candidates) {
     dummyCutout.x = pos.x;
     dummyCutout.y = pos.y;
     const result = validateCutout(dummyCutout, outline, existingCutouts);
     if (result.valid) return pos;
   }
+
+  return null;
+}
+
+/**
+ * Find a valid placement (position + orientation) for a new cutout.
+ * Tries 0° first, then 90° if 0° cannot fit.
+ */
+export function findValidPlacement(
+  type: CutoutType,
+  width: number,
+  depth: number,
+  outline: Point[],
+  existingCutouts: Cutout[],
+): { x: number; y: number; rotation: CutoutRotation } | null {
+  const pos0 = findValidPosition(type, width, depth, outline, existingCutouts, 0);
+  if (pos0) return { ...pos0, rotation: 0 };
+
+  const pos90 = findValidPosition(type, width, depth, outline, existingCutouts, 90);
+  if (pos90) return { ...pos90, rotation: 90 };
 
   return null;
 }

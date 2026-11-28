@@ -85,15 +85,28 @@ describe('edge profile persistence', () => {
 });
 
 describe('cutout persistence', () => {
-  it('saves and restores cutouts', () => {
+  it('saves and restores cutouts including rotation', () => {
     const cutouts = [
-      { id: 'sink-1', type: 'sink' as const, width: 30, depth: 18, x: 12, y: 3 },
-      { id: 'hob-1', type: 'hob' as const, width: 28, depth: 20, x: 60, y: 2 },
+      { id: 'sink-1', type: 'sink' as const, width: 30, depth: 18, x: 3, y: 25, rotation: 90 as const },
+      { id: 'hob-1', type: 'hob' as const, width: 28, depth: 20, x: 60, y: 2, rotation: 0 as const },
     ];
-    const design = { ...defaultDesign('rectangle'), cutouts };
+    const design = { ...defaultDesign('u'), cutouts };
     const fields = designToJobFields(design);
     const restored = designFromJob(fields);
     expect(restored.cutouts).toEqual(cutouts);
+  });
+
+  it('treats missing rotation on older saved cutouts as 0°', () => {
+    const job = {
+      ...empty,
+      shape: 'rectangle',
+      dimensionsJson: '{"width":96,"depth":24}',
+      cutoutsJson: '[{"id":"sink-1","type":"sink","width":30,"depth":18,"x":12,"y":3}]',
+    };
+    const restored = designFromJob(job);
+    expect(restored.cutouts).toEqual([
+      { id: 'sink-1', type: 'sink', width: 30, depth: 18, x: 12, y: 3, rotation: 0 },
+    ]);
   });
 
   it('defaults to empty cutout list for jobs without cutoutsJson', () => {
