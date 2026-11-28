@@ -13,6 +13,8 @@ export interface Job {
   edgeProfile: string;
   /** Sink and hob cutout records as JSON array. Empty until cutouts are added. */
   cutoutsJson: string;
+  /** Number of convex outside corners receiving special treatment. */
+  treatedOutsideCorners: number;
 }
 
 export type NewJob = Pick<Job, 'customerName' | 'material'>;

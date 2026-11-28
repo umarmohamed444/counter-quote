@@ -26,6 +26,14 @@ import {
   toFeet,
   toSquareFeet,
 } from '../countertop/geometry';
+import {
+  DEMO_RATE_CARD,
+  MATERIALS,
+  MAX_OUTSIDE_CORNERS,
+  calculateQuote,
+  formatInr,
+  readTreatedCorners,
+} from '../countertop/pricing';
 
 // Small outlines for the shape buttons, drawn in a 20 x 20 box.
 const SHAPE_ICONS: Record<ShapeType, string> = {
@@ -51,12 +59,16 @@ function CountertopEditor({ job }: { job: Job }) {
   // field can exist; `preview` is the last set of measurements that was valid,
   // and is what the drawing and the totals show.
   const [initial] = useState(() => designFromJob(job));
+  const [material, setMaterial] = useState(
+    (MATERIALS as readonly string[]).includes(job.material) ? job.material : MATERIALS[0],
+  );
   const [shape, setShape] = useState(initial.shape);
   const [fields, setFields] = useState(() => dimensionsToText(initial.dimensions));
   const [preview, setPreview] = useState(initial.dimensions);
   const [edges, setEdges] = useState(initial.edges);
   const [edgeProfile, setEdgeProfile] = useState<EdgeProfile>(initial.edgeProfile);
   const [cutouts, setCutouts] = useState<Cutout[]>(initial.cutouts);
+  const [treatedCornersText, setTreatedCornersText] = useState(() => String(initial.treatedOutsideCorners));
   const [selectedCutoutId, setSelectedCutoutId] = useState<string | null>(null);
   const [activeDimension, setActiveDimension] = useState<string | null>(null);
   const [highlightedEdge, setHighlightedEdge] = useState<string | null>(null);
@@ -71,12 +83,46 @@ function CountertopEditor({ job }: { job: Job }) {
   const cutoutErrors = validateAllCutouts(cutouts, geometry.outline);
   const hasCutoutErrors = Object.keys(cutoutErrors).length > 0;
 
-  const finishedFeet = toFeet(finishedLength(geometry, edges));
+  // Validate treated outside corners against current shape
+  const cornersResult = readTreatedCorners(shape, treatedCornersText);
+  const cornersValid = cornersResult.value !== null;
+
+  const finishedIn = finishedLength(geometry, edges);
+  const finishedFeet = toFeet(finishedIn);
   const areaSqFt = toSquareFeet(geometry.area);
 
+  const sinkCount = cutouts.filter((c) => c.type === 'sink').length;
+  const hobCount = cutouts.filter((c) => c.type === 'hob').length;
+
+  const draftValid = valid && !hasCutoutErrors && cornersValid;
+  const quote = draftValid
+    ? calculateQuote({
+        material,
+        grossAreaSqIn: geometry.area,
+        finishedLengthIn: finishedIn,
+        edgeProfile,
+        sinkCount,
+        hobCount,
+        treatedOutsideCorners: cornersResult.value!,
+      })
+    : null;
+
   // Compared as text, so "changed" means "would save something different".
-  const savedFields = designToJobFields(designFromJob(job));
-  const currentFields = dimensions && designToJobFields({ shape, dimensions, edges, edgeProfile, cutouts });
+  const savedFields = { material: job.material, ...designToJobFields(designFromJob(job)) };
+  const currentFields =
+    dimensions && cornersValid
+      ? {
+          material,
+          ...designToJobFields({
+            shape,
+            dimensions,
+            edges,
+            edgeProfile,
+            cutouts,
+            treatedOutsideCorners: cornersResult.value!,
+          }),
+        }
+      : null;
   const dirty = !currentFields || JSON.stringify(currentFields) !== JSON.stringify(savedFields);
 
   const save = useMutation({
@@ -155,7 +201,6 @@ function CountertopEditor({ job }: { job: Job }) {
   const removeCutout = (id: string) => {
     setCutouts((prev) => prev.filter((c) => c.id !== id));
     if (selectedCutoutId === id) setSelectedCutoutId(null);
-    // Clear error if the removed cutout was the problem
     setCutoutError(null);
   };
 
@@ -165,7 +210,6 @@ function CountertopEditor({ job }: { job: Job }) {
         if (c.id !== id) return c;
         return { ...c, ...changes };
       });
-      // Validate the updated cutout
       const target = updated.find((c) => c.id === id);
       if (target) {
         const others = updated.filter((c) => c.id !== id);
@@ -182,41 +226,51 @@ function CountertopEditor({ job }: { job: Job }) {
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (!dimensions) return;
-    if (hasCutoutErrors) return;
+    if (!dimensions || !cornersValid || hasCutoutErrors) return;
     // PUT replaces the whole job, so send every field and swap in the design.
-    save.mutate({ ...job, ...designToJobFields({ shape, dimensions, edges, edgeProfile, cutouts }) });
+    save.mutate({
+      ...job,
+      material,
+      ...designToJobFields({
+        shape,
+        dimensions,
+        edges,
+        edgeProfile,
+        cutouts,
+        treatedOutsideCorners: cornersResult.value!,
+      }),
+    });
   };
 
   const status = save.isPending ? 'Saving…'
     : !valid ? 'Fix the marked measurements to save.'
     : hasCutoutErrors ? 'Fix cutout issues to save.'
+    : !cornersValid ? 'Fix treated outside corners to save.'
     : dirty ? 'Unsaved changes'
     : save.isSuccess ? 'Saved'
     : '';
-
 
   return (
     <form className="editor-form" onSubmit={handleSubmit} noValidate>
       <div className="job-header">
         <div>
           <h1>{job.customerName}</h1>
-          <p className="muted">{job.material}</p>
+          <p className="muted">{material}</p>
         </div>
         <div className="save-bar">
           <span className="save-status" role="status">{status}</span>
-          <button type="submit" className="button" disabled={!valid || save.isPending || hasCutoutErrors}>Save</button>
+          <button type="submit" className="button" disabled={!draftValid || save.isPending}>Save</button>
         </div>
       </div>
 
       {save.isError && (
         <p className="errors" role="alert">
-          Couldn't save this job: {save.error.message} Your changes are still on this page.
+          Couldn’t save this job: {save.error.message} Your changes are still on this page.
         </p>
       )}
 
       <div className="editor">
-        <section className="card drawing-pane" aria-label="Drawing">
+        <section className="card drawing-pane" aria-label="Drawing and estimate">
           <Drawing
             shape={shape}
             geometry={geometry}
@@ -237,11 +291,74 @@ function CountertopEditor({ job }: { job: Job }) {
             <div><dt>Area</dt><dd>{formatNumber(areaSqFt)} sq ft</dd></div>
             <div><dt>Finished edges</dt><dd>{formatNumber(finishedFeet)} linear ft</dd></div>
           </dl>
+
+          <section className="estimate-card" aria-label="Estimate">
+            <div className="estimate-header">
+              <h2>Estimate</h2>
+              <span className="estimate-badge">Illustrative demo shop rates</span>
+            </div>
+
+            {quote ? (
+              <>
+                <div className="estimate-total-row">
+                  <span className="estimate-total-label">Estimated total</span>
+                  <span className="estimate-total-value">{formatInr(quote.total)}</span>
+                </div>
+                <table className="estimate-lines">
+                  <thead>
+                    <tr>
+                      <th>Item</th>
+                      <th className="num">Qty × Rate</th>
+                      <th className="num">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {quote.lines.map((line) => (
+                      <tr key={line.id}>
+                        <td>
+                          {line.description}
+                          <span className="line-detail">
+                            {formatNumber(line.quantity)} {line.unit}
+                          </span>
+                        </td>
+                        <td className="num">
+                          {line.included
+                            ? 'Included'
+                            : `${formatNumber(line.quantity)} ${line.unit} × ${formatInr(line.rate)}`}
+                        </td>
+                        <td className="num">{line.included ? 'Included' : formatInr(line.amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="estimate-assumptions">
+                  Illustrative shop rates: base rate includes material, standard fabrication, installation, and eased
+                  finishing, billed on gross polygon area. Procurement, waste allowances, transport, and taxes are
+                  excluded.
+                </p>
+              </>
+            ) : (
+              <p className="estimate-invalid" role="status">
+                Fix the marked {!valid ? 'measurements' : hasCutoutErrors ? 'cutouts' : 'corner count'} to see an
+                accurate estimate for this design.
+              </p>
+            )}
+          </section>
         </section>
 
         <section className="card controls">
           <fieldset>
-            <legend>Shape</legend>
+            <legend>Material &amp; shape</legend>
+            <div className="field">
+              <label htmlFor="job-material">Material</label>
+              <select id="job-material" value={material} onChange={(e) => setMaterial(e.target.value)}>
+                {MATERIALS.map((m) => (
+                  <option key={m} value={m}>
+                    {m} ({formatInr(DEMO_RATE_CARD.materials[m])}/sq ft)
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="segmented">
               {SHAPE_TYPES.map((type) => (
                 <label key={type}>
@@ -310,12 +427,36 @@ function CountertopEditor({ job }: { job: Job }) {
           </fieldset>
 
           <fieldset>
-            <legend>Edge profile</legend>
+            <legend>Edge profile &amp; corners</legend>
             <EdgeProfileSelector
               profile={edgeProfile}
               hasSelectedEdges={edges.length > 0}
               onChange={setEdgeProfile}
             />
+            <div className="field" style={{ marginTop: 12 }}>
+              <label htmlFor="treated-outside-corners">
+                Treated outside corners <span className="muted">(0–{MAX_OUTSIDE_CORNERS[shape]})</span>
+              </label>
+              <div className="field-input">
+                <input
+                  id="treated-outside-corners"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={MAX_OUTSIDE_CORNERS[shape]}
+                  step={1}
+                  value={treatedCornersText}
+                  aria-invalid={!cornersValid ? true : undefined}
+                  aria-describedby={!cornersValid ? 'treated-corners-error' : undefined}
+                  onChange={(e) => setTreatedCornersText(e.target.value)}
+                  onWheel={(e) => e.currentTarget.blur()}
+                />
+                <span className="unit" style={{ width: 'auto' }}>× {formatInr(DEMO_RATE_CARD.treatedOutsideCorner)}</span>
+              </div>
+              {!cornersValid && (
+                <p className="field-error" id="treated-corners-error">{cornersResult.error}</p>
+              )}
+            </div>
           </fieldset>
 
           <fieldset>

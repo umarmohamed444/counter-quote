@@ -188,6 +188,31 @@ public class JobsControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Updating_a_job_saves_treated_outside_corners()
+    {
+        using AppDbContext db = CreateDb();
+        db.Jobs.Add(new Job { CustomerName = "Rivera", Material = "Granite", CreatedDate = new DateTime(2026, 1, 2) });
+        db.SaveChanges();
+        int id = db.Jobs.Single().Id;
+
+        await new JobsController(db).Update(id, new Job
+        {
+            CustomerName = "Rivera",
+            Material = "Granite",
+            Shape = "rectangle",
+            DimensionsJson = "{\"width\":96,\"depth\":24}",
+            FinishedEdgesJson = "[\"top\"]",
+            EdgeProfile = "eased",
+            CutoutsJson = "[]",
+            TreatedOutsideCorners = 2,
+        });
+
+        using AppDbContext readDb = CreateDb();
+        Job job = readDb.Jobs.Single();
+        Assert.Equal(2, job.TreatedOutsideCorners);
+    }
+
+    [Fact]
     public void A_job_saved_before_profile_and_cutout_columns_existed_still_loads()
     {
         using SqliteConnection connection = new("Data Source=:memory:");

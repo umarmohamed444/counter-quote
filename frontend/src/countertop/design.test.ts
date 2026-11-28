@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { defaultDesign, designFromJob, designToJobFields } from './design';
 
-const empty = { shape: '', dimensionsJson: '', finishedEdgesJson: '', edgeProfile: '', cutoutsJson: '' };
+const empty = {
+  shape: '',
+  dimensionsJson: '',
+  finishedEdgesJson: '',
+  edgeProfile: '',
+  cutoutsJson: '',
+  treatedOutsideCorners: 0,
+};
 
 describe('saving and reopening a design', () => {
   it('restores the shape, dimensions and selected edges that were saved', () => {
@@ -11,6 +18,7 @@ describe('saving and reopening a design', () => {
       edges: ['inner-back', 'top'],
       edgeProfile: 'eased' as const,
       cutouts: [],
+      treatedOutsideCorners: 2,
     };
     const fields = designToJobFields(design);
     expect(fields.shape).toBe('u');
@@ -20,6 +28,7 @@ describe('saving and reopening a design', () => {
     expect(restored.edges).toEqual(['top', 'inner-back']); // outline order
     expect(restored.edgeProfile).toBe('eased');
     expect(restored.cutouts).toEqual([]);
+    expect(restored.treatedOutsideCorners).toBe(2);
   });
 
   it('writes the same text for the same design, whatever order the edges were picked in', () => {

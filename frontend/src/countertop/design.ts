@@ -4,6 +4,7 @@ import type { Cutout } from './cutouts';
 import type { EdgeProfile } from './EdgeProfileSelector';
 import { DEFAULT_PROFILE, PROFILE_IDS } from './EdgeProfileSelector';
 import { type Dimensions, SHAPES, SHAPE_TYPES, type ShapeType, readDimensions } from './geometry';
+import { MAX_OUTSIDE_CORNERS } from './pricing';
 
 export interface Design {
   shape: ShapeType;
@@ -14,9 +15,14 @@ export interface Design {
   edgeProfile: EdgeProfile;
   /** Sink and hob cutouts. */
   cutouts: Cutout[];
+  /** Number of convex outside corners receiving special treatment. */
+  treatedOutsideCorners: number;
 }
 
-export type StoredDesign = Pick<Job, 'shape' | 'dimensionsJson' | 'finishedEdgesJson' | 'edgeProfile' | 'cutoutsJson'>;
+export type StoredDesign = Pick<
+  Job,
+  'shape' | 'dimensionsJson' | 'finishedEdgesJson' | 'edgeProfile' | 'cutoutsJson' | 'treatedOutsideCorners'
+>;
 
 export const defaultDesign = (shape: ShapeType = 'rectangle'): Design => ({
   shape,
@@ -24,6 +30,7 @@ export const defaultDesign = (shape: ShapeType = 'rectangle'): Design => ({
   edges: [],
   edgeProfile: DEFAULT_PROFILE,
   cutouts: [],
+  treatedOutsideCorners: 0,
 });
 
 /** The text shown in the measurement inputs. */
@@ -45,6 +52,7 @@ export function designToJobFields(design: Design): StoredDesign {
     cutoutsJson: JSON.stringify(
       design.cutouts.map(({ id, type, width, depth, x, y }) => ({ id, type, width, depth, x, y })),
     ),
+    treatedOutsideCorners: design.treatedOutsideCorners,
   };
 }
 
@@ -101,12 +109,21 @@ export function designFromJob(job: StoredDesign): Design {
     }
   }
 
+  const treatedOutsideCorners =
+    typeof job.treatedOutsideCorners === 'number' &&
+    Number.isInteger(job.treatedOutsideCorners) &&
+    job.treatedOutsideCorners >= 0 &&
+    job.treatedOutsideCorners <= MAX_OUTSIDE_CORNERS[shape]
+      ? job.treatedOutsideCorners
+      : 0;
+
   return {
     shape,
     dimensions: dimensions ?? { ...SHAPES[shape].defaults },
     edges,
     edgeProfile,
     cutouts,
+    treatedOutsideCorners,
   };
 }
 

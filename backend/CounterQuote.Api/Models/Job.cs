@@ -30,4 +30,7 @@ public class Job
 
     /// <summary>Sink and hob cutout records as a JSON array. Empty until cutouts are added.</summary>
     public string CutoutsJson { get; set; } = "";
+
+    /// <summary>Number of convex outside corners receiving special treatment.</summary>
+    public int TreatedOutsideCorners { get; set; } = 0;
 }

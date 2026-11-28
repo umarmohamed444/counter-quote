@@ -2,14 +2,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createJob } from '../api';
-
-const MATERIALS = ['Granite', 'Quartz', 'Marble'];
+import { MATERIALS } from '../countertop/pricing';
 
 export function NewJobPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [customerName, setCustomerName] = useState('');
-  const [material, setMaterial] = useState(MATERIALS[0]);
+  const [material, setMaterial] = useState<string>(MATERIALS[0]);
 
   const save = useMutation({
     mutationFn: createJob,

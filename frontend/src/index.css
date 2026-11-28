@@ -160,6 +160,27 @@ th { font-weight: 600; background: #eef1f4; }
 .cutout-field .field-input input { width: 100%; }
 .cutout-offset-hint { font-size: 11px; margin: 4px 0 0; }
 
+/* Material select in editor */
+.field select { font: inherit; padding: 6px 8px; border: 1px solid #c4ccd4; border-radius: 4px; background: #fff; }
+.field select:focus-visible { outline: 2px solid #1d5fa8; outline-offset: 1px; border-color: #1d5fa8; }
+
+/* Estimate panel */
+.estimate-card { margin-top: 12px; padding-top: 12px; border-top: 1px solid #e1e5ea; }
+.estimate-header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 8px; }
+.estimate-header h2 { margin: 0; font-size: 15px; }
+.estimate-badge { font-size: 11px; color: #66727f; }
+.estimate-total-row { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 10px; background: #f0f4f8; border-radius: 6px; margin-bottom: 10px; }
+.estimate-total-label { font-weight: 600; color: #1f2933; }
+.estimate-total-value { font-size: 22px; font-weight: 700; color: #0b7a75; font-variant-numeric: tabular-nums; }
+.estimate-lines { width: 100%; border-collapse: collapse; font-size: 13px; background: transparent; }
+.estimate-lines th, .estimate-lines td { padding: 5px 4px; border-bottom: 1px solid #eef1f4; }
+.estimate-lines th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: #66727f; background: transparent; }
+.estimate-lines td.num, .estimate-lines th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.estimate-lines .line-detail { display: block; font-size: 12px; color: #66727f; }
+.estimate-lines tr:last-child td { border-bottom: 0; }
+.estimate-assumptions { margin: 8px 0 0; font-size: 11px; line-height: 1.4; color: #66727f; }
+.estimate-invalid { margin: 0; padding: 8px 10px; border-radius: 4px; background: #fff7e0; border: 1px solid #ecd58a; color: #7a5a00; font-size: 13px; }
+
 @media (prefers-reduced-motion: no-preference) {
   .drawing .edge, .drawing .edge-ring, .drawing .dim-span { transition: opacity 0.12s, stroke-width 0.12s; }
 }
