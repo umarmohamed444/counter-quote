@@ -230,6 +230,7 @@ function CountertopEditor({ job }: { job: Job }) {
             onToggleEdge={toggleEdge}
             onSelectDimension={focusInput}
             onSelectCutout={setSelectedCutoutId}
+            onMoveCutout={(id, x, y) => updateCutout(id, { x, y })}
           />
           {!valid && <p className="notice">Showing the last valid drawing. Fix the marked measurements to update it.</p>}
           <dl className="stats">

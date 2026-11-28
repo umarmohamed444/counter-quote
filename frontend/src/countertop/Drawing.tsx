@@ -1,8 +1,10 @@
+import { useRef, useState } from 'react';
 import {
   CANVAS,
   type Geometry,
   SHAPES,
   type ShapeType,
+  type View,
   computeView,
   formatNumber,
   placeDimension,
@@ -25,6 +27,7 @@ interface Props {
   onToggleEdge(id: string): void;
   onSelectDimension(key: string): void;
   onSelectCutout(id: string): void;
+  onMoveCutout?(id: string, x: number, y: number): void;
 }
 
 const pointsAttr = (points: { x: number; y: number }[]) => points.map((p) => `${p.x},${p.y}`).join(' ');
@@ -42,17 +45,76 @@ function hitArea(a: { x: number; y: number }, b: { x: number; y: number }, half 
 
 export function Drawing({
   shape, geometry, finishedEdges, cutouts, cutoutErrors, selectedCutoutId,
-  activeDimension, highlightedEdge, stale, onToggleEdge, onSelectDimension, onSelectCutout,
+  activeDimension, highlightedEdge, stale, onToggleEdge, onSelectDimension, onSelectCutout, onMoveCutout,
 }: Props) {
-  const view = computeView(geometry.width, geometry.height);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [drag, setDrag] = useState<{
+    id: string;
+    startX: number;
+    startY: number;
+    startPointerX: number;
+    startPointerY: number;
+    view: View;
+  } | null>(null);
+
+  // Keep the scale steady during a drag gesture by freezing `view` until pointerup.
+  const view = drag?.view ?? computeView(geometry.width, geometry.height);
   const project = (p: { x: number; y: number }) => projectPoint(view, p);
   const grid = view.gridInches * view.scale;
   const paper = { x: view.originX, y: view.originY, width: view.viewWidth * view.scale, height: view.viewHeight * view.scale };
   const fields = SHAPES[shape].fields;
 
+  const clientToInches = (clientX: number, clientY: number, v: View) => {
+    const svg = svgRef.current;
+    if (!svg) return null;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return null;
+    const pt = svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    const svgPt = pt.matrixTransform(ctm.inverse());
+    return {
+      x: (svgPt.x - v.originX) / v.scale,
+      y: (svgPt.y - v.originY) / v.scale,
+    };
+  };
+
+  const handleCutoutPointerDown = (e: React.PointerEvent<SVGGElement>, cutout: Cutout) => {
+    e.stopPropagation();
+    onSelectCutout(cutout.id);
+    if (!onMoveCutout) return;
+    const pos = clientToInches(e.clientX, e.clientY, view);
+    if (!pos) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDrag({
+      id: cutout.id,
+      startX: cutout.x,
+      startY: cutout.y,
+      startPointerX: pos.x,
+      startPointerY: pos.y,
+      view,
+    });
+  };
+
+  const handleCutoutPointerMove = (e: React.PointerEvent<SVGGElement>) => {
+    if (!drag || !onMoveCutout) return;
+    const pos = clientToInches(e.clientX, e.clientY, drag.view);
+    if (!pos) return;
+    const dx = pos.x - drag.startPointerX;
+    const dy = pos.y - drag.startPointerY;
+    const nextX = Math.round((drag.startX + dx) * 4) / 4;
+    const nextY = Math.round((drag.startY + dy) * 4) / 4;
+    onMoveCutout(drag.id, Math.max(0, nextX), Math.max(0, nextY));
+  };
+
+  const handleCutoutPointerUp = () => {
+    if (drag) setDrag(null);
+  };
+
   return (
     <figure className={stale ? 'drawing stale' : 'drawing'}>
       <svg
+        ref={svgRef}
         viewBox={`0 0 ${CANVAS.width} ${CANVAS.height}`}
         role="img"
         aria-label={`Top-down drawing of the ${SHAPES[shape].label.toLowerCase()} countertop, ${formatNumber(geometry.width)} in by ${formatNumber(geometry.height)} in`}
@@ -94,8 +156,11 @@ export function Drawing({
             <g
               key={cutout.id}
               className={`cutout-group ${isSelected ? 'selected' : ''} ${isInvalid ? 'invalid' : ''}`}
-              onClick={(e) => { e.stopPropagation(); onSelectCutout(cutout.id); }}
-              style={{ cursor: 'pointer' }}
+              onPointerDown={(e) => handleCutoutPointerDown(e, cutout)}
+              onPointerMove={handleCutoutPointerMove}
+              onPointerUp={handleCutoutPointerUp}
+              onPointerCancel={handleCutoutPointerUp}
+              style={{ cursor: onMoveCutout ? 'grab' : 'pointer', touchAction: 'none' }}
             >
               <title>{`${cutout.type === 'sink' ? 'Sink' : 'Hob'} cutout: ${formatNumber(cutout.width)} × ${formatNumber(cutout.depth)} in at (${formatNumber(cutout.x)}, ${formatNumber(cutout.y)})`}</title>
               {/* Cut boundary */}

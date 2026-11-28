@@ -199,7 +199,9 @@ public class JobsControllerTests : IDisposable
         db.GetService<IMigrator>().Migrate("20261126075205_AddCountertopDesign");
         db.Database.ExecuteSqlRaw(
             "INSERT INTO Jobs (CustomerName, Material, CreatedDate, Shape, DimensionsJson, FinishedEdgesJson) " +
-            "VALUES ('Old design job', 'Granite', '2026-01-02 00:00:00', 'rectangle', '{\"width\":96,\"depth\":24}', '[\"top\"]')");
+            "VALUES ('Old design job', 'Granite', '2026-01-02 00:00:00', 'rectangle', {0}, {1})",
+            "{\"width\":96,\"depth\":24}",
+            "[\"top\"]");
 
         // Now apply all migrations
         db.Database.Migrate();

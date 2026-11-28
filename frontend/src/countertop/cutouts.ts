@@ -2,7 +2,6 @@
 // Every length is in inches; positions are from the outer top-left of the shape's bounding box.
 
 import type { Point } from './geometry';
-import { SHAPES } from './geometry';
 
 // ---- Types -------------------------------------------------------------------
 

@@ -18,79 +18,88 @@ interface EdgeProfileDetailProps {
 }
 
 /**
- * An SVG illustration showing a short piece of countertop at an angle,
- * with the selected edge profile clearly visible. Shows top surface,
- * finished front edge, and exposed end face.
+ * Enlarged 3D-style SVG illustration of a short piece of countertop viewed at
+ * an angle, showing the top surface, the long finished edge, and the exposed
+ * end face. Orientation, thickness, and lighting stay identical across all
+ * three profiles so the silhouette difference is immediately clear.
+ *
+ * Coordinate system (isometric-style oblique projection):
+ * - Front-left top corner (where finished edge meets exposed end): O = (68, 66)
+ * - Long finished edge runs up-right: L = (+112, -28) -> far-right (180, 38)
+ * - Slab depth runs up-left: B = (-46, -18) -> back-left (22, 48), back-right (134, 20)
+ * - Slab thickness runs straight down: T = (0, +34)
  */
 export function EdgeProfileDetail({ profile }: EdgeProfileDetailProps) {
   const info = EDGE_PROFILES.find((p) => p.id === profile)!;
 
-  // The illustration is an isometric-style view of a countertop sample.
-  // Dimensions: the sample is roughly 120px wide, 30px thick, 60px deep.
-  // We show it at an angle so the top, front edge, and right end are visible.
-
   return (
     <figure className="edge-profile-detail" aria-label={`Edge detail: ${info.label}`}>
       <svg
-        viewBox="0 0 200 130"
+        viewBox="0 0 210 125"
         role="img"
-        aria-label={`${info.label} edge profile: ${info.description}. Isometric view of a countertop sample showing the top surface, finished front edge, and exposed end face.`}
+        aria-label={`${info.label} edge profile: ${info.description}. 3D close-up of a countertop sample showing the top surface, the long finished edge, and the exposed end face.`}
         className="edge-profile-svg"
       >
         <defs>
-          {/* Lighting gradients for the three visible faces */}
-          <linearGradient id="ep-top" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#e8e3d9" />
-            <stop offset="100%" stopColor="#d4cfc5" />
+          {/* Consistent lighting: top-lit, medium front, slightly shadowed left end */}
+          <linearGradient id="ep-top" x1="0" y1="0" x2="0.4" y2="1">
+            <stop offset="0%" stopColor="#ede9e0" />
+            <stop offset="100%" stopColor="#dcd6ca" />
           </linearGradient>
           <linearGradient id="ep-front" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#c8c3b9" />
-            <stop offset="100%" stopColor="#b0ab9f" />
+            <stop offset="0%" stopColor="#cdc7ba" />
+            <stop offset="100%" stopColor="#b2ac9e" />
           </linearGradient>
-          <linearGradient id="ep-end" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#bab5aa" />
-            <stop offset="100%" stopColor="#a8a398" />
+          <linearGradient id="ep-bevel" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#e2ddd2" />
+            <stop offset="100%" stopColor="#cbc5b8" />
+          </linearGradient>
+          <linearGradient id="ep-bullnose" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#e3ded3" />
+            <stop offset="40%" stopColor="#d2ccc0" />
+            <stop offset="80%" stopColor="#b7b1a3" />
+            <stop offset="100%" stopColor="#9c9688" />
+          </linearGradient>
+          <linearGradient id="ep-end" x1="0" y1="0" x2="1" y2="0.4">
+            <stop offset="0%" stopColor="#a8a296" />
+            <stop offset="100%" stopColor="#bcb6aa" />
           </linearGradient>
         </defs>
 
-        {/* Top surface - parallelogram */}
+        {/* Top surface (adjusted slightly at the front edge per profile) */}
         <polygon
-          points="20,45 150,25 175,50 45,70"
+          points={topSurfacePoints(profile)}
           fill="url(#ep-top)"
-          stroke="#8a8578"
+          stroke="#7b7569"
           strokeWidth="1"
+          strokeLinejoin="round"
         />
 
-        {/* Front edge face - the profile-defining face */}
+        {/* Subtle stone veining on top surface */}
+        <path d="M 38,52 Q 82,42 138,29" fill="none" stroke="#c8c1b4" strokeWidth="0.7" opacity="0.6" />
+        <path d="M 52,58 Q 100,48 156,34" fill="none" stroke="#c8c1b4" strokeWidth="0.6" opacity="0.45" />
+
+        {/* Long finished edge face(s) */}
+        <ProfileLongEdge profile={profile} />
+
+        {/* Exposed end face (shows the true cross-section silhouette) */}
         <path
-          d={frontEdgePath(profile)}
-          fill="url(#ep-front)"
-          stroke="#8a8578"
-          strokeWidth="1"
-        />
-
-        {/* Right end face */}
-        <polygon
-          points="175,50 175,80 150,100 150,25"
+          d={endFacePath(profile)}
           fill="url(#ep-end)"
-          stroke="#8a8578"
-          strokeWidth="1"
-          opacity="0.85"
+          stroke="#7b7569"
+          strokeWidth="1.1"
+          strokeLinejoin="round"
         />
 
-        {/* Top front edge highlight to show the profile clearly */}
+        {/* Subtle accent along the profile edge of the cross-section so it pops */}
         <path
-          d={profileHighlightPath(profile)}
+          d={endSilhouetteAccent(profile)}
           fill="none"
           stroke="#0b7a75"
-          strokeWidth="2.5"
+          strokeWidth="2.2"
           strokeLinecap="round"
+          strokeLinejoin="round"
         />
-
-        {/* Subtle grain lines on top surface */}
-        <line x1="40" y1="52" x2="140" y2="35" stroke="#ccc7bd" strokeWidth="0.5" opacity="0.6" />
-        <line x1="50" y1="58" x2="155" y2="40" stroke="#ccc7bd" strokeWidth="0.5" opacity="0.4" />
-        <line x1="35" y1="62" x2="130" y2="47" stroke="#ccc7bd" strokeWidth="0.5" opacity="0.3" />
       </svg>
       <div className="edge-profile-info">
         <span className="edge-profile-label">Edge detail</span>
@@ -101,56 +110,118 @@ export function EdgeProfileDetail({ profile }: EdgeProfileDetailProps) {
   );
 }
 
-/**
- * Returns the SVG path for the front edge face, which changes shape
- * based on the profile. This is the key visual difference.
- *
- * The front face runs from top-left (20,45) down to bottom-left (20,75)
- * across to bottom-right (150,100) up to the top front edge at (150,25).
- * But the top-left to top-right edge gets the profile shape.
- */
-function frontEdgePath(profile: EdgeProfile): string {
-  // Front face corners:
-  // Top-left of front: (20, 45) — where top surface front edge starts
-  // Top-right of front: (45, 70) — where front meets the top surface at right
-  // Bottom-right: (45, 100) — bottom right of front face
-  // Bottom-left: (20, 75) — bottom left of front face
-
+function topSurfacePoints(profile: EdgeProfile): string {
   switch (profile) {
     case 'eased':
-      // Mostly flat face with subtly rounded top and bottom lips
-      // Small 2px radius curves at the top and bottom transitions
-      return 'M 20,47 Q 20,45 22,44.5 L 43,69 Q 45,69.5 45,71 L 45,100 L 20,75 Z';
-
+      // Stops just shy of the sharp corner for the 2.5px eased lip
+      return '22,48 134,20 177.5,37 65.5,65';
     case 'bevel':
-      // Visible diagonal facet (chamfer) along the upper lip
-      // The top 8px of the front face is angled inward
-      return 'M 25,50 L 20,47 Q 20,45 20,45 L 45,70 Q 45,70 45,70 L 40,74 L 45,100 L 20,75 Z';
-
+      // Chamfer cuts 9px back into the top surface along the whole length
+      return '22,48 134,20 171,34.5 59,62.5';
     case 'bullnose':
-      // Continuous rounded nose from top surface to bottom of front face
-      // Large curve that creates a half-round profile
-      return 'M 20,45 Q 14,55 20,70 L 20,75 L 45,100 L 45,95 Q 39,80 45,70 Z';
+      // Rounded nose curves back 10px into the top surface along the whole length
+      return '22,48 134,20 170,34 58,62';
   }
 }
 
-/**
- * A highlight path along the profile edge to make the shape difference
- * immediately obvious. This traces the actual profile curve on the front face.
- */
-function profileHighlightPath(profile: EdgeProfile): string {
+function ProfileLongEdge({ profile }: { profile: EdgeProfile }) {
   switch (profile) {
     case 'eased':
-      // Subtle curve at the lip
-      return 'M 20,47 Q 20,45 22,44.5 M 43,69 Q 45,69.5 45,71';
+      return (
+        <g>
+          {/* Subtle softened upper lip carried along the length */}
+          <polygon
+            points="65.5,65 177.5,37 180,40.5 68,68.5"
+            fill="url(#ep-bevel)"
+            stroke="#7b7569"
+            strokeWidth="0.8"
+            strokeLinejoin="round"
+          />
+          {/* Mostly flat vertical face */}
+          <polygon
+            points="68,68.5 180,40.5 180,69.5 68,97.5"
+            fill="url(#ep-front)"
+            stroke="#7b7569"
+            strokeWidth="1"
+            strokeLinejoin="round"
+          />
+          {/* Subtle softened lower lip */}
+          <polygon
+            points="68,97.5 180,69.5 177.5,71 65.5,99"
+            fill="#a39d90"
+            stroke="#7b7569"
+            strokeWidth="0.8"
+            strokeLinejoin="round"
+          />
+        </g>
+      );
 
     case 'bevel':
-      // Diagonal chamfer line
-      return 'M 20,45 L 25,50 M 45,70 L 40,74';
+      return (
+        <g>
+          {/* Distinct diagonal bevel facet along the upper lip */}
+          <polygon
+            points="59,62.5 171,34.5 180,48 68,76"
+            fill="url(#ep-bevel)"
+            stroke="#7b7569"
+            strokeWidth="1"
+            strokeLinejoin="round"
+          />
+          {/* Vertical lower face */}
+          <polygon
+            points="68,76 180,48 180,72 68,100"
+            fill="url(#ep-front)"
+            stroke="#7b7569"
+            strokeWidth="1"
+            strokeLinejoin="round"
+          />
+        </g>
+      );
 
     case 'bullnose':
-      // Full rounded curve
-      return 'M 20,45 Q 14,55 20,70 M 45,70 Q 39,80 45,95';
+      return (
+        <g>
+          {/* Continuous rounded nose from top surface to bottom, carried along the length */}
+          <path
+            d="M 58,62 L 170,34 C 192,43 192,63 170,68 L 58,96 C 80,91 80,71 58,62 Z"
+            fill="url(#ep-bullnose)"
+            stroke="#7b7569"
+            strokeWidth="1"
+            strokeLinejoin="round"
+          />
+          {/* Subtle specular highlight ridge along the rounded nose */}
+          <path
+            d="M 71,74 L 183,46"
+            fill="none"
+            stroke="#f5f2eb"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            opacity="0.55"
+          />
+        </g>
+      );
+  }
+}
+
+function endFacePath(profile: EdgeProfile): string {
+  switch (profile) {
+    case 'eased':
+      return 'M 22,48 L 65.5,65 Q 68,66 68,68.5 L 68,97.5 Q 68,99.5 65.5,99 L 22,82 Z';
+    case 'bevel':
+      return 'M 22,48 L 59,62.5 L 68,76 L 68,100 L 22,82 Z';
+    case 'bullnose':
+      return 'M 22,48 L 58,62 C 80,71 80,91 58,96 L 22,82 Z';
+  }
+}
+
+function endSilhouetteAccent(profile: EdgeProfile): string {
+  switch (profile) {
+    case 'eased':
+      return 'M 65.5,65 Q 68,66 68,68.5 L 68,97.5 Q 68,99.5 65.5,99';
+    case 'bevel':
+      return 'M 59,62.5 L 68,76 L 68,100';
+    case 'bullnose':
+      return 'M 58,62 C 80,71 80,91 58,96';
   }
 }
 
@@ -201,4 +272,3 @@ function EdgeProfileMiniIcon({ profile }: { profile: EdgeProfile }) {
     </svg>
   );
 }
-
