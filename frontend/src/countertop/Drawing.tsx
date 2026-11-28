@@ -8,11 +8,15 @@ import {
   placeDimension,
   projectPoint,
 } from './geometry';
+import type { Cutout, CutoutValidation } from './cutouts';
 
 interface Props {
   shape: ShapeType;
   geometry: Geometry;
   finishedEdges: string[];
+  cutouts: Cutout[];
+  cutoutErrors: Record<string, CutoutValidation>;
+  selectedCutoutId: string | null;
   /** The measurement whose input is focused. */
   activeDimension: string | null;
   /** An edge to point out, e.g. while its checkbox is hovered. */
@@ -20,6 +24,7 @@ interface Props {
   stale: boolean;
   onToggleEdge(id: string): void;
   onSelectDimension(key: string): void;
+  onSelectCutout(id: string): void;
 }
 
 const pointsAttr = (points: { x: number; y: number }[]) => points.map((p) => `${p.x},${p.y}`).join(' ');
@@ -36,7 +41,8 @@ function hitArea(a: { x: number; y: number }, b: { x: number; y: number }, half 
 }
 
 export function Drawing({
-  shape, geometry, finishedEdges, activeDimension, highlightedEdge, stale, onToggleEdge, onSelectDimension,
+  shape, geometry, finishedEdges, cutouts, cutoutErrors, selectedCutoutId,
+  activeDimension, highlightedEdge, stale, onToggleEdge, onSelectDimension, onSelectCutout,
 }: Props) {
   const view = computeView(geometry.width, geometry.height);
   const project = (p: { x: number; y: number }) => projectPoint(view, p);
@@ -55,6 +61,9 @@ export function Drawing({
           <pattern id="paper-grid" x={paper.x} y={paper.y} width={grid} height={grid} patternUnits="userSpaceOnUse">
             <path d={`M ${grid} 0 L 0 0 L 0 ${grid}`} className="grid-line" />
           </pattern>
+          <pattern id="cutout-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="6" stroke="#b55" strokeWidth="0.5" opacity="0.3" />
+          </pattern>
         </defs>
         <rect className="paper" x={paper.x} y={paper.y} width={paper.width} height={paper.height} />
         <rect fill="url(#paper-grid)" x={paper.x} y={paper.y} width={paper.width} height={paper.height} />
@@ -68,6 +77,45 @@ export function Drawing({
             <g key={edge.id}>
               {edge.id === highlightedEdge && <line className="edge-ring hint" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />}
               <line className={finished ? 'edge finished' : 'edge'} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+            </g>
+          );
+        })}
+
+        {/* Cutout openings */}
+        {cutouts.map((cutout) => {
+          const topLeft = project({ x: cutout.x, y: cutout.y });
+          const bottomRight = project({ x: cutout.x + cutout.width, y: cutout.y + cutout.depth });
+          const w = bottomRight.x - topLeft.x;
+          const h = bottomRight.y - topLeft.y;
+          const isSelected = cutout.id === selectedCutoutId;
+          const isInvalid = !!cutoutErrors[cutout.id];
+
+          return (
+            <g
+              key={cutout.id}
+              className={`cutout-group ${isSelected ? 'selected' : ''} ${isInvalid ? 'invalid' : ''}`}
+              onClick={(e) => { e.stopPropagation(); onSelectCutout(cutout.id); }}
+              style={{ cursor: 'pointer' }}
+            >
+              <title>{`${cutout.type === 'sink' ? 'Sink' : 'Hob'} cutout: ${formatNumber(cutout.width)} × ${formatNumber(cutout.depth)} in at (${formatNumber(cutout.x)}, ${formatNumber(cutout.y)})`}</title>
+              {/* Cut boundary */}
+              <rect
+                x={topLeft.x} y={topLeft.y} width={w} height={h}
+                className={`cutout-opening ${isInvalid ? 'cutout-invalid' : ''}`}
+              />
+              {/* Appliance illustration */}
+              {cutout.type === 'sink' ? (
+                <SinkIllustration x={topLeft.x} y={topLeft.y} w={w} h={h} />
+              ) : (
+                <HobIllustration x={topLeft.x} y={topLeft.y} w={w} h={h} />
+              )}
+              {/* Selection highlight */}
+              {isSelected && (
+                <rect
+                  x={topLeft.x - 2} y={topLeft.y - 2} width={w + 4} height={h + 4}
+                  className="cutout-selection"
+                />
+              )}
             </g>
           );
         })}
@@ -113,5 +161,69 @@ export function Drawing({
       </svg>
       <figcaption className="muted">Top-down view. Grid squares are {view.gridInches === 12 ? '1 ft' : '10 ft'}.</figcaption>
     </figure>
+  );
+}
+
+/** Schematic basin outline with drain mark. */
+function SinkIllustration({ x, y, w, h }: { x: number; y: number; w: number; h: number }) {
+  const pad = Math.min(w, h) * 0.12;
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const drainR = Math.min(w, h) * 0.06;
+  return (
+    <g className="cutout-illustration sink-illustration">
+      {/* Basin outline with rounded corners */}
+      <rect
+        x={x + pad} y={y + pad}
+        width={w - pad * 2} height={h - pad * 2}
+        rx={Math.min(w, h) * 0.08}
+        className="sink-basin"
+      />
+      {/* Drain */}
+      <circle cx={cx} cy={cy + h * 0.1} r={drainR} className="sink-drain" />
+      {/* Drain cross */}
+      <line x1={cx - drainR * 0.7} y1={cy + h * 0.1} x2={cx + drainR * 0.7} y2={cy + h * 0.1} className="sink-drain-cross" />
+      <line x1={cx} y1={cy + h * 0.1 - drainR * 0.7} x2={cx} y2={cy + h * 0.1 + drainR * 0.7} className="sink-drain-cross" />
+      {/* Faucet area indicator */}
+      <circle cx={cx} cy={y + pad * 1.5} r={drainR * 0.5} className="sink-faucet" />
+    </g>
+  );
+}
+
+/** Subtle burner rings. */
+function HobIllustration({ x, y, w, h }: { x: number; y: number; w: number; h: number }) {
+  const cols = w > h * 1.3 ? 2 : 1;
+  const rows = h > w * 1.3 ? 2 : (cols === 2 ? 2 : 1);
+  const cellW = w / cols;
+  const cellH = h / rows;
+  const maxR = Math.min(cellW, cellH) * 0.3;
+  const burners: { cx: number; cy: number; r: number }[] = [];
+
+  if (cols === 2 && rows === 2) {
+    // 4 burners in a 2x2 grid
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 2; c++) {
+        burners.push({
+          cx: x + cellW * (c + 0.5),
+          cy: y + cellH * (r + 0.5),
+          r: maxR * (r === 0 && c === 0 ? 0.75 : (r === 1 && c === 1 ? 0.75 : 1)),
+        });
+      }
+    }
+  } else {
+    // Single large burner centered
+    burners.push({ cx: x + w / 2, cy: y + h / 2, r: maxR });
+  }
+
+  return (
+    <g className="cutout-illustration hob-illustration">
+      {burners.map((b, i) => (
+        <g key={i}>
+          <circle cx={b.cx} cy={b.cy} r={b.r} className="hob-ring-outer" />
+          <circle cx={b.cx} cy={b.cy} r={b.r * 0.6} className="hob-ring-inner" />
+          <circle cx={b.cx} cy={b.cy} r={b.r * 0.15} className="hob-center" />
+        </g>
+      ))}
+    </g>
   );
 }

@@ -24,4 +24,10 @@ public class Job
 
     /// <summary>Ids of the edges chosen for finishing, as a JSON array, e.g. ["top","left"].</summary>
     public string FinishedEdgesJson { get; set; } = "";
+
+    /// <summary>"eased", "bevel" or "bullnose". Empty for jobs saved before profiles existed.</summary>
+    public string EdgeProfile { get; set; } = "";
+
+    /// <summary>Sink and hob cutout records as a JSON array. Empty until cutouts are added.</summary>
+    public string CutoutsJson { get; set; } = "";
 }

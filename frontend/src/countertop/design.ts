@@ -1,5 +1,8 @@
-// Turns a countertop design into the three fields saved on a job, and back.
+// Turns a countertop design into the fields saved on a job, and back.
 import type { Job } from '../api';
+import type { Cutout } from './cutouts';
+import type { EdgeProfile } from './EdgeProfileSelector';
+import { DEFAULT_PROFILE, PROFILE_IDS } from './EdgeProfileSelector';
 import { type Dimensions, SHAPES, SHAPE_TYPES, type ShapeType, readDimensions } from './geometry';
 
 export interface Design {
@@ -7,14 +10,20 @@ export interface Design {
   dimensions: Dimensions;
   /** Ids of the edges chosen for finishing. */
   edges: string[];
+  /** Edge profile type. */
+  edgeProfile: EdgeProfile;
+  /** Sink and hob cutouts. */
+  cutouts: Cutout[];
 }
 
-export type StoredDesign = Pick<Job, 'shape' | 'dimensionsJson' | 'finishedEdgesJson'>;
+export type StoredDesign = Pick<Job, 'shape' | 'dimensionsJson' | 'finishedEdgesJson' | 'edgeProfile' | 'cutoutsJson'>;
 
 export const defaultDesign = (shape: ShapeType = 'rectangle'): Design => ({
   shape,
   dimensions: { ...SHAPES[shape].defaults },
   edges: [],
+  edgeProfile: DEFAULT_PROFILE,
+  cutouts: [],
 });
 
 /** The text shown in the measurement inputs. */
@@ -31,6 +40,10 @@ export function designToJobFields(design: Design): StoredDesign {
     ),
     finishedEdgesJson: JSON.stringify(
       def.edges.map((e) => e.id).filter((id) => design.edges.includes(id)),
+    ),
+    edgeProfile: design.edgeProfile,
+    cutoutsJson: JSON.stringify(
+      design.cutouts.map(({ id, type, width, depth, x, y }) => ({ id, type, width, depth, x, y })),
     ),
   };
 }
@@ -57,7 +70,44 @@ export function designFromJob(job: StoredDesign): Design {
     ? SHAPES[shape].edges.map((e) => e.id).filter((id) => storedEdges.includes(id))
     : [];
 
-  return { shape, dimensions: dimensions ?? { ...SHAPES[shape].defaults }, edges };
+  // Edge profile: default to 'eased' for jobs saved before profiles existed
+  const edgeProfile = (PROFILE_IDS as string[]).includes(job.edgeProfile)
+    ? (job.edgeProfile as EdgeProfile)
+    : DEFAULT_PROFILE;
+
+  // Cutouts: parse and validate structure, dropping invalid entries
+  const rawCutouts = parseJson(job.cutoutsJson);
+  const cutouts: Cutout[] = [];
+  if (Array.isArray(rawCutouts)) {
+    for (const c of rawCutouts) {
+      if (
+        isRecord(c) &&
+        typeof c.id === 'string' &&
+        (c.type === 'sink' || c.type === 'hob') &&
+        typeof c.width === 'number' && c.width > 0 &&
+        typeof c.depth === 'number' && c.depth > 0 &&
+        typeof c.x === 'number' &&
+        typeof c.y === 'number'
+      ) {
+        cutouts.push({
+          id: c.id as string,
+          type: c.type as 'sink' | 'hob',
+          width: c.width as number,
+          depth: c.depth as number,
+          x: c.x as number,
+          y: c.y as number,
+        });
+      }
+    }
+  }
+
+  return {
+    shape,
+    dimensions: dimensions ?? { ...SHAPES[shape].defaults },
+    edges,
+    edgeProfile,
+    cutouts,
+  };
 }
 
 function parseJson(text: string): unknown {

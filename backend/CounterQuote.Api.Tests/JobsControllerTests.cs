@@ -87,6 +87,8 @@ public class JobsControllerTests : IDisposable
         Assert.Equal("", job.Shape);
         Assert.Equal("", job.DimensionsJson);
         Assert.Equal("", job.FinishedEdgesJson);
+        Assert.Equal("", job.EdgeProfile);
+        Assert.Equal("", job.CutoutsJson);
     }
 
     [Fact]
@@ -125,5 +127,89 @@ public class JobsControllerTests : IDisposable
         Assert.Equal("", job.Shape);
         Assert.Equal("", job.DimensionsJson);
         Assert.Equal("", job.FinishedEdgesJson);
+        Assert.Equal("", job.EdgeProfile);
+        Assert.Equal("", job.CutoutsJson);
+    }
+
+    // ---- Edge profile and cutout persistence tests ----
+
+    [Fact]
+    public async Task Updating_a_job_saves_edge_profile_and_cutouts()
+    {
+        using AppDbContext db = CreateDb();
+        db.Jobs.Add(new Job { CustomerName = "Rivera", Material = "Quartz", CreatedDate = new DateTime(2026, 1, 2) });
+        db.SaveChanges();
+        int id = db.Jobs.Single().Id;
+
+        string cutoutsJson = "[{\"id\":\"sink-1\",\"type\":\"sink\",\"width\":30,\"depth\":18,\"x\":12,\"y\":3},{\"id\":\"hob-1\",\"type\":\"hob\",\"width\":28,\"depth\":20,\"x\":60,\"y\":2}]";
+
+        await new JobsController(db).Update(id, new Job
+        {
+            CustomerName = "Rivera",
+            Material = "Quartz",
+            Shape = "rectangle",
+            DimensionsJson = "{\"width\":96,\"depth\":24}",
+            FinishedEdgesJson = "[\"top\"]",
+            EdgeProfile = "bevel",
+            CutoutsJson = cutoutsJson,
+        });
+
+        using AppDbContext readDb = CreateDb();
+        Job job = readDb.Jobs.Single();
+        Assert.Equal("bevel", job.EdgeProfile);
+        Assert.Equal(cutoutsJson, job.CutoutsJson);
+    }
+
+    [Fact]
+    public async Task Roundtrip_saves_and_reads_bullnose_profile_with_cutouts()
+    {
+        using AppDbContext db = CreateDb();
+        db.Jobs.Add(new Job { CustomerName = "Test", Material = "Marble", CreatedDate = new DateTime(2026, 6, 15) });
+        db.SaveChanges();
+        int id = db.Jobs.Single().Id;
+
+        await new JobsController(db).Update(id, new Job
+        {
+            CustomerName = "Test",
+            Material = "Marble",
+            Shape = "u",
+            DimensionsJson = "{\"width\":100,\"height\":60,\"leftArmWidth\":24,\"rightArmWidth\":24,\"backDepth\":20}",
+            FinishedEdgesJson = "[\"top\",\"inner-back\"]",
+            EdgeProfile = "bullnose",
+            CutoutsJson = "[{\"id\":\"sink-1\",\"type\":\"sink\",\"width\":20,\"depth\":14,\"x\":2,\"y\":22}]",
+        });
+
+        using AppDbContext readDb = CreateDb();
+        Job job = readDb.Jobs.Single();
+        Assert.Equal("bullnose", job.EdgeProfile);
+        Assert.Contains("sink-1", job.CutoutsJson);
+        Assert.Equal("Test", job.CustomerName);
+        Assert.Equal(new DateTime(2026, 6, 15), job.CreatedDate);
+    }
+
+    [Fact]
+    public void A_job_saved_before_profile_and_cutout_columns_existed_still_loads()
+    {
+        using SqliteConnection connection = new("Data Source=:memory:");
+        connection.Open();
+        DbContextOptions<AppDbContext> options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+
+        using AppDbContext db = new(options);
+        // Migrate only up to the AddCountertopDesign migration
+        db.GetService<IMigrator>().Migrate("20261126075205_AddCountertopDesign");
+        db.Database.ExecuteSqlRaw(
+            "INSERT INTO Jobs (CustomerName, Material, CreatedDate, Shape, DimensionsJson, FinishedEdgesJson) " +
+            "VALUES ('Old design job', 'Granite', '2026-01-02 00:00:00', 'rectangle', '{\"width\":96,\"depth\":24}', '[\"top\"]')");
+
+        // Now apply all migrations
+        db.Database.Migrate();
+
+        Job job = db.Jobs.Single();
+        Assert.Equal("Old design job", job.CustomerName);
+        Assert.Equal("rectangle", job.Shape);
+        Assert.Equal("{\"width\":96,\"depth\":24}", job.DimensionsJson);
+        Assert.Equal("[\"top\"]", job.FinishedEdgesJson);
+        Assert.Equal("", job.EdgeProfile);
+        Assert.Equal("", job.CutoutsJson);
     }
 }

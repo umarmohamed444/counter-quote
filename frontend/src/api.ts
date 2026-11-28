@@ -9,6 +9,10 @@ export interface Job {
   dimensionsJson: string;
   /** Ids of the edges chosen for finishing as JSON, e.g. ["top","left"]. Empty until saved. */
   finishedEdgesJson: string;
+  /** 'eased', 'bevel' or 'bullnose'. Empty for jobs saved before profiles existed. */
+  edgeProfile: string;
+  /** Sink and hob cutout records as JSON array. Empty until cutouts are added. */
+  cutoutsJson: string;
 }
 
 export type NewJob = Pick<Job, 'customerName' | 'material'>;
